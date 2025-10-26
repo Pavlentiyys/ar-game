@@ -2,42 +2,112 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>AR.js Marker-Based Cube</title>
+    <title>MindAR World-Tracking с кнопкой</title>
+    
     <style>
         body { margin: 0; overflow: hidden; }
-        /* A-Frame/AR.js элементы по умолчанию встраиваются, но этот стиль помогает */
+        #createButton {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10; /* Поверх AR-сцены */
+            padding: 10px 20px;
+            font-size: 18px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
     </style>
     
     <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-    <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/aframe-setup.js"></script>
 </head>
 
 <body style='margin : 0px; overflow: hidden;'>
 
-    <a-scene embedded arjs='sourceType: webcam; debugUIEnabled: false;'>
-        
-        <a-marker preset="hiro">
-            
+    <button id="createButton">Создать объект</button>
+
+    <a-scene 
+        mindar-core 
+        mindar-aframe="uiLoading: no; uiError: no; uiScanning: no;" 
+        ar-system 
+        embedded 
+        color-space="sRGB" 
+        renderer="colorManagement: true, physicallyCorrectLights: true" 
+        vr-mode-ui="enabled: false" 
+        device-orientation-permission-ui="enabled: false">
+
+        <a-entity id="worldObjectContainer" visible="false">
             <a-box 
-                position="0 0.5 0" 
+                position="0 0 0" 
                 rotation="0 45 0" 
-                color="#EF2D5E" 
+                scale="0.3 0.3 0.3" 
+                color="#00BCD4" 
                 shadow>
                 </a-box>
-            
-            <a-text 
-                value="AR-Cube" 
-                position="0 1.5 0" 
-                align="center" 
-                color="white"
-                scale="1.5 1.5 1.5">
-            </a-text>
-            
-        </a-marker>
-        
-        <a-entity camera></a-entity>
+        </a-entity>
+
+        <a-camera mindar-world="anchor: identity;"></a-camera>
         
     </a-scene>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const scene = document.querySelector('a-scene');
+            const container = document.getElementById('worldObjectContainer');
+            const button = document.getElementById('createButton');
+
+            // 1. Ожидаем полной инициализации AR-сцены MindAR
+            scene.addEventListener('arReady', (detail) => {
+                console.log("MindAR is ready!");
+                button.textContent = "Нажмите, чтобы создать объект";
+            });
+
+            // 2. Обработка нажатия кнопки
+            button.addEventListener('click', function() {
+                // Если контейнер уже виден, мы уже создали объект.
+                if (container.getAttribute('visible')) {
+                    alert('Объект уже создан! Перезагрузите страницу, чтобы создать новый.');
+                    return;
+                }
+
+                // Получаем текущую позицию камеры
+                const camera = document.querySelector('a-camera');
+                const cameraWorldPosition = camera.object3D.position;
+
+                // Устанавливаем положение контейнера перед камерой
+                // Мы хотим, чтобы объект появился примерно в 1.5 метрах перед пользователем.
+                // Получаем вектор направления камеры и смещаем его
+                const cameraWorldDir = new THREE.Vector3();
+                camera.object3D.getWorldDirection(cameraWorldDir);
+                
+                // Целевая позиция: текущая позиция камеры + (направление камеры * 1.5 метра)
+                const targetPosition = cameraWorldPosition.clone().add(cameraWorldDir.multiplyScalar( -1.5 )); // -1.5, чтобы объект был перед камерой
+
+                // Устанавливаем позицию и делаем контейнер видимым
+                container.setAttribute('position', { 
+                    x: targetPosition.x, 
+                    y: targetPosition.y, 
+                    z: targetPosition.z 
+                });
+                
+                container.setAttribute('visible', true);
+                
+                button.textContent = "Объект создан! Теперь его можно обойти.";
+                
+                // Добавляем вращение для лучшего обзора
+                container.setAttribute('animation', {
+                    property: 'rotation',
+                    to: '0 360 0',
+                    loop: true,
+                    dur: 10000 // 10 секунд на оборот
+                });
+            });
+        });
+    </script>
     
 </body>
 </html>
