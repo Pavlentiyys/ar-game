@@ -2,23 +2,48 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>MindAR World-Tracking с кнопкой</title>
+    <title>MindAR World-Tracking с кнопкой и камерой</title>
     
     <style>
         body { margin: 0; overflow: hidden; }
+        
+        /* Стили для кнопки */
         #createButton {
             position: fixed;
-            bottom: 20px;
+            bottom: 50px; /* Смещаем выше, чтобы не перекрывать навигацию телефона */
             left: 50%;
             transform: translateX(-50%);
-            z-index: 10; /* Поверх AR-сцены */
-            padding: 10px 20px;
-            font-size: 18px;
-            background-color: #4CAF50;
+            /* Важно: z-index должен быть выше, чем у AR-сцены (по умолчанию z-index: 0) */
+            z-index: 9999; 
+            padding: 15px 30px;
+            font-size: 20px;
+            font-weight: bold;
+            background-color: #FF5733; /* Яркий цвет */
             color: white;
             border: none;
-            border-radius: 5px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
             cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        
+        #createButton:hover {
+            background-color: #C70039;
+        }
+
+        /* Стиль для сообщения о готовности */
+        #loadingMessage {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 999;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 20px;
+            border-radius: 10px;
+            font-size: 1.2em;
+            text-align: center;
         }
     </style>
     
@@ -28,9 +53,12 @@
 
 <body style='margin : 0px; overflow: hidden;'>
 
-    <button id="createButton">Создать объект</button>
+    <div id="loadingMessage">Загрузка AR. Наведите камеру на пол или стол.</div>
+
+    <button id="createButton" disabled>Подождите, AR загружается...</button>
 
     <a-scene 
+        id="arScene"
         mindar-core 
         mindar-aframe="uiLoading: no; uiError: no; uiScanning: no;" 
         ar-system 
@@ -44,10 +72,17 @@
             <a-box 
                 position="0 0 0" 
                 rotation="0 45 0" 
-                scale="0.3 0.3 0.3" 
+                scale="0.4 0.4 0.4" 
                 color="#00BCD4" 
                 shadow>
-                </a-box>
+            </a-box>
+            <a-text 
+                value="Создано!" 
+                position="0 0.5 0" 
+                align="center" 
+                color="white"
+                scale="1.5 1.5 1.5">
+            </a-text>
         </a-entity>
 
         <a-camera mindar-world="anchor: identity;"></a-camera>
@@ -56,38 +91,46 @@
     
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            const scene = document.querySelector('a-scene');
+            const scene = document.getElementById('arScene');
             const container = document.getElementById('worldObjectContainer');
             const button = document.getElementById('createButton');
+            const message = document.getElementById('loadingMessage');
+            let objectCreated = false;
 
-            // 1. Ожидаем полной инициализации AR-сцены MindAR
+            // 1. Ожидаем полной инициализации AR-сцены (камера должна включиться)
             scene.addEventListener('arReady', (detail) => {
                 console.log("MindAR is ready!");
-                button.textContent = "Нажмите, чтобы создать объект";
+                message.textContent = "AR готово! Нажмите 'Создать объект'.";
+                button.textContent = "Создать объект";
+                button.disabled = false; // Активируем кнопку
             });
+            
+            // Если AR-сцена не может инициализироваться (например, нет HTTPS)
+            scene.addEventListener('arError', (detail) => {
+                message.innerHTML = "Ошибка AR. Камера не запустилась. Убедитесь, что сайт запущен через **HTTPS** или на **localhost**.";
+                button.disabled = true;
+            });
+
 
             // 2. Обработка нажатия кнопки
             button.addEventListener('click', function() {
-                // Если контейнер уже виден, мы уже создали объект.
-                if (container.getAttribute('visible')) {
-                    alert('Объект уже создан! Перезагрузите страницу, чтобы создать новый.');
-                    return;
+                if (objectCreated) {
+                    return; // Игнорируем повторные нажатия
                 }
-
-                // Получаем текущую позицию камеры
+                
+                // Получаем текущую позицию и направление камеры
                 const camera = document.querySelector('a-camera');
                 const cameraWorldPosition = camera.object3D.position;
 
-                // Устанавливаем положение контейнера перед камерой
-                // Мы хотим, чтобы объект появился примерно в 1.5 метрах перед пользователем.
-                // Получаем вектор направления камеры и смещаем его
+                // Вектор направления камеры
                 const cameraWorldDir = new THREE.Vector3();
                 camera.object3D.getWorldDirection(cameraWorldDir);
                 
-                // Целевая позиция: текущая позиция камеры + (направление камеры * 1.5 метра)
-                const targetPosition = cameraWorldPosition.clone().add(cameraWorldDir.multiplyScalar( -1.5 )); // -1.5, чтобы объект был перед камерой
+                // Целевая позиция: 1.5 метра перед камерой
+                // (Используем -1.5, потому что MindAR World-Tracking по умолчанию направляет камеру по оси Z)
+                const targetPosition = cameraWorldPosition.clone().add(cameraWorldDir.multiplyScalar( -1.5 )); 
 
-                // Устанавливаем позицию и делаем контейнер видимым
+                // Устанавливаем позицию объекта и делаем его видимым
                 container.setAttribute('position', { 
                     x: targetPosition.x, 
                     y: targetPosition.y, 
@@ -96,14 +139,17 @@
                 
                 container.setAttribute('visible', true);
                 
-                button.textContent = "Объект создан! Теперь его можно обойти.";
+                button.textContent = "Объект создан! Обходите его.";
+                button.disabled = true;
+                message.style.display = 'none'; // Скрываем сообщение
+                objectCreated = true;
                 
-                // Добавляем вращение для лучшего обзора
-                container.setAttribute('animation', {
+                // Добавляем анимацию вращения
+                 container.setAttribute('animation', {
                     property: 'rotation',
                     to: '0 360 0',
                     loop: true,
-                    dur: 10000 // 10 секунд на оборот
+                    dur: 15000 
                 });
             });
         });
